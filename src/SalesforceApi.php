@@ -14,6 +14,7 @@ use myoutdeskllc\SalesforcePhp\Api\ToolingApi;
 use myoutdeskllc\SalesforcePhp\Connectors\SalesforceApiConnector;
 use myoutdeskllc\SalesforcePhp\OAuth\OAuthConfiguration;
 use myoutdeskllc\SalesforcePhp\Requests\Auth\LoginApiUser;
+use myoutdeskllc\SalesforcePhp\Requests\Auth\LoginWithClientCredentials;
 use myoutdeskllc\SalesforcePhp\Requests\Organization\GetLimits;
 use myoutdeskllc\SalesforcePhp\Requests\Organization\GetSupportedApiVersions;
 use myoutdeskllc\SalesforcePhp\Requests\Query\ExecuteQuery;
@@ -30,6 +31,7 @@ use myoutdeskllc\SalesforcePhp\Requests\SObjects\UpdateRecords;
 use myoutdeskllc\SalesforcePhp\QueryBuilder\SoqlQueryBuilder;
 use myoutdeskllc\SalesforcePhp\Exceptions\InvalidQueryException;
 use Saloon\Contracts\OAuthAuthenticator;
+use Saloon\Exceptions\Request\RequestException;
 use Saloon\Http\Auth\AccessTokenAuthenticator;
 use Saloon\Http\Connector;
 use Saloon\Http\Request;
@@ -84,6 +86,34 @@ class SalesforceApi
         self::$accessToken = $response['access_token'];
 
         return $response['access_token'];
+    }
+
+    /**
+     * Logs in as the "Run As" user of an External Client App or connected app that has the client credentials flow enabled.
+     * The instance url must be the org's My Domain url, as login.salesforce.com and test.salesforce.com don't support this flow.
+     *
+     * @link https://help.salesforce.com/s/articleView?id=xcloud.remoteaccess_oauth_client_credentials_flow.htm&type=5
+     *
+     * @throws RequestException when salesforce refuses the login or does not return an access token
+     */
+    public function loginWithClientCredentials(#[\SensitiveParameter] string $consumerKey, #[\SensitiveParameter] string $consumerSecret): string
+    {
+        $authConnector = new Connectors\SalesforceOAuthLoginConnector();
+
+        $response = $authConnector->send(new LoginWithClientCredentials($consumerKey, $consumerSecret))->throw();
+        $login = json_decode($response->body(), true);
+
+        if (!isset($login['access_token'], $login['instance_url'])) {
+            // The message leaves out the body, as it may contain an access token
+            throw new RequestException($response, 'Salesforce did not return an access token and instance url.');
+        }
+
+        self::$instanceUrl = $login['instance_url'];
+
+        $this->connector = new SalesforceApiConnector();
+        $this->restoreAccessToken($login['access_token']);
+
+        return $login['access_token'];
     }
 
     public function restoreAccessToken(string $accessToken): void
