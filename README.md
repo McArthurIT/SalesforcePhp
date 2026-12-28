@@ -18,6 +18,7 @@ There are many out of the box features ready for you to build upon.
 - Authentication
   - OAuth
   - OAuth + PKCE
+  - Client Credentials Flow (Server to Server)
   - Username \ Password Flow (API Users)
 - Basic Operations
   - Query record(s)
@@ -60,7 +61,7 @@ There are many out of the box features ready for you to build upon.
   - Limits
 
 ### Authentication
-Two authentication methods are supported. OAuth and Username \ Password. OAuth is the preferred method unless you are using server to server integrations.
+Three authentication methods are supported: OAuth, Client Credentials and Username \ Password. OAuth is the preferred method when a user signs in. Use Client Credentials for server to server integrations.
 
 #### OAuth
 OAuth is the preferred method of authentication. First, you will need to create an application in your Salesforce instance, then 
@@ -101,7 +102,20 @@ $oauthConfig = OAuthConfiguration::create([
 
 It's a little hacky, but this is not implemented upstream and I haven't updated Saloon so it is what it is.
 
+#### Client Credentials
+Use this for server to server integrations. In Salesforce, create an External Client App with the `api` scope, enable the client credentials flow
+in both its settings and its policies, and choose the "Run As" user. You must use your org's My Domain url, as `login.salesforce.com` and
+`test.salesforce.com` don't support this flow.
+
+```php
+$salesforceApi = new \myoutdeskllc\SalesforcePhp\SalesforceApi('https://MY_INSTANCE.my.salesforce.com');
+// this call will return an access_token for you to cache, there is no refresh token so log in again when it expires
+$salesforceApi->loginWithClientCredentials('consumer_key', 'consumer_secret');
+```
+
 #### Password Authentication
+Salesforce retires this flow for connected apps on February 20, 2027. Use Client Credentials instead.
+
 Please visit `YOUR_DOMAIN.com/_ui/system/security/ResetApiTokenEdit` to get a security token reset. It will email the user. This must be
 appended to the back of the password when authenticating with the password flow **unless** you are using a whitelisted IP address range.
 
